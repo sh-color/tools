@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#121212">
+<title>北斗/GPS定位小工具｜高德地图</title>
+<style>
+*{
+    box-sizing:border-box;
+    margin:0;
+    padding:0;
+}
+body{
+    background:#121212;
+    color:#fff;
+    font-family: -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+    min-height:100vh;
+}
+.wrap{
+    max-width:560px;
+    margin:0 auto;
+    padding:16px;
+}
+.title{
+    font-size:20px;
+    text-align:center;
+    margin-bottom:12px;
+    color:#eee;
+}
+.status{
+    text-align:center;
+    color:#999;
+    font-size:14px;
+    margin-bottom:12px;
+}
+.card{
+    background:#1e1e1e;
+    border-radius:20px;
+    padding:18px;
+    margin-bottom:16px;
+}
+.row{
+    padding:12px 0;
+    border-bottom:1px solid #333;
+}
+.row:last-child{
+    border-bottom:none;
+}
+.label{
+    font-size:14px;
+    color:#aaa;
+    margin-bottom:4px;
+}
+.val{
+    font-size:20px;
+    color:#4cd9ff;
+    font-weight:500;
+    word-break:break-all;
+}
+/* 地图容器 */
+#map-container{
+    width:100%;
+    height:320px;
+    border-radius:16px;
+    overflow:hidden;
+    margin-bottom:16px;
+}
+.btn-group{
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:10px;
+    margin-bottom:14px;
+}
+button{
+    padding:14px 6px;
+    border:none;
+    border-radius:14px;
+    font-size:14px;
+    font-weight:500;
+}
+.btn-primary{background:#0088aa;color:#fff;}
+.btn-success{background:#009966;color:#fff;}
+.btn-warning{background:#bb7700;color:#fff;}
+.btn-red{background:#992222;color:#fff;}
+.tip{
+    color:#ffaa44;
+    font-size:12px;
+    line-height:1.5;
+}
+</style>
+<!--高德JS API 2.0，替换key-->
+<script type="text/javascript" src="https://webapi.amap.com/maps?v=2.0&key=ffb86bf68df260cf8a1400fd552edd58"></script>
+</head>
+<body>
+<div class="wrap">
+    <div class="title">📡 北斗/GPS定位工具（WGS84）</div>
+    <div class="status" id="status">等待定位授权...</div>
+    <div id="map-container"></div>
+    <div class="card">
+        <div class="row">
+            <div class="label">纬度 Lat (WGS84)</div>
+            <div class="val" id="lat">--</div>
+        </div>
+        <div class="row">
+            <div class="label">经度 Lon (WGS84)</div>
+            <div class="val" id="lon">--</div>
+        </div>
+        <div class="row">
+            <div class="label">水平精度</div>
+            <div class="val" id="acc">--</div>
+        </div>
+        <div class="row">
+            <div class="label">海拔</div>
+            <div class="val" id="alt">--</div>
+        </div>
+        <div class="row">
+            <div class="label">方向｜速度</div>
+            <div class="val" id="hdg">--</div>
+        </div>
+    </div>
+    <div class="btn-group">
+        <button class="btn-primary" id="copyComma">复制 lat,lon</button>
+        <button class="btn-success" id="copyParam">复制 lat= lon=</button>
+        <button class="btn-warning" id="copyDms">复制度分秒</button>
+        <button class="btn-red" id="stop">停止定位</button>
+    </div>
+    <div class="tip">
+        ✅ 安卓手机自动启用北斗+GPS混合定位；<br>
+        ✅ 开阔室外精度更高；GitHub Pages HTTPS，定位稳定；<br>
+        ✅ iPhone Safari：分享 → 添加到主屏幕，像APP打开
+    </div>
+</div>
+
+<script>
+let latEl = document.getElementById('lat');
+let lonEl = document.getElementById('lon');
+let accEl = document.getElementById('acc');
+let altEl = document.getElementById('alt');
+let hdgEl = document.getElementById('hdg');
+let statusEl = document.getElementById('status');
+
+let lastLat = '';
+let lastLon = '';
+let watchId = null;
+let map = null;
+let marker = null;
+
+// 初始化高德地图
+function initMap(){
+    map = new AMap.Map('map-container', {
+        zoom:16,
+        center: [121.47,31.23],
+        resizeEnable:true
+    });
+}
+initMap();
+
+// WGS84转GCJ02（高德坐标系）
+function wgs84ToGcj02(lat,lon){
+    const x_pi = 3.14159265358979324 * 3000.0 / 180.0;
+    let x = lon - 105.0, y = lat - 35.0;
+    let dLon = 300 + x + 2 * y + 0.1 * x * x + 0.1 * x * y + 0.1 * Math.sqrt(Math.abs(x));
+    dLon += (20 * Math.sin(x * 6 * x_pi) + 20 * Math.sin(x * 2 * x_pi)) * 2 / 3;
+    let dLat = -100 + 2 * x + 3 * y + 0.2 * y * y + 0.1 * x * y + 0.2 * Math.sqrt(Math.abs(x));
+    dLat += (20 * Math.sin(y * 6 * x_pi) + 40 * Math.sin(y * 2 * x_pi)) * 2 / 3;
+    const radLat = lat / 180.0 * Math.PI;
+    let magic = Math.sin(radLat);
+    magic = 1 - 0.006693421622965943 * magic * magic;
+    const sqrtMagic = Math.sqrt(magic);
+    dLon = (dLon * 180.0) / (6378245.0 / sqrtMagic * Math.cos(radLat) * Math.PI);
+    dLat = (dLat * 180.0) / ((6378245.0 * (1 - 0.006693421622965943)) / (magic * sqrtMagic) * Math.PI);
+    return {lat:lat+dLat, lon:lon+dLon};
+}
+
+// 十进制转度分秒
+function toDms(deg){
+    const d = Math.floor(deg);
+    const m = Math.floor((deg - d)*60);
+    const s = (((deg - d)*60 - m)*60).toFixed(3);
+    return `${d}°${m}'${s}"`;
+}
+
+// 定位成功
+function showPos(pos){
+    const p = pos.coords;
+    lastLat = p.latitude.toFixed(7);
+    lastLon = p.longitude.toFixed(7);
+
+    latEl.textContent = lastLat;
+    lonEl.textContent = lastLon;
+    accEl.textContent = p.accuracy ? p.accuracy.toFixed(1)+" m" : "无";
+    altEl.textContent = p.altitude ? p.altitude.toFixed(2)+" m" : "无";
+    const heading = p.heading !== null ? p.heading.toFixed(1)+"°" : "无方向";
+    const speed = p.speed !== null ? (p.speed*3.6).toFixed(2)+" km/h" : "静止";
+    hdgEl.textContent = `${heading} | ${speed}`;
+    statusEl.textContent = "✅ 定位正常（底层自动北斗/GPS）";
+
+    // 转换到高德GCJ02，更新地图标记
+    const gcj = wgs84ToGcj02(Number(lastLat),Number(lastLon));
+    const point = new AMap.LngLat(gcj.lon, gcj.lat);
+    if(!marker){
+        marker = new AMap.Marker({position:point});
+        map.add(marker);
+    }else{
+        marker.setPosition(point);
+    }
+    map.setCenter(point);
+}
+
+function onErr(err){
+    let msg;
+    if(err.code === 1) msg = "❌ 权限被拒绝，请在系统设置开启定位";
+    else if(err.code === 2) msg = "❌ 获取失败，GPS/北斗信号弱";
+    else msg = "❌ 定位超时";
+    statusEl.textContent = msg;
+}
+
+// 启动持续定位
+function startWatch(){
+    if(!navigator.geolocation){
+        statusEl.textContent = "❌ 浏览器不支持定位";
+        return;
+    }
+    watchId = navigator.geolocation.watchPosition(showPos, onErr, {
+        enableHighAccuracy:true,
+        maximumAge:0,
+        timeout:10000
+    });
+}
+startWatch();
+
+// 震动
+function vibrate(){
+    if(navigator.vibrate) navigator.vibrate(50);
+}
+
+// 复制1：逗号格式
+document.getElementById('copyComma').onclick = async ()=>{
+    if(!lastLat) return alert("暂无坐标");
+    await navigator.clipboard.writeText(`${lastLat},${lastLon}`);
+    vibrate();
+    alert("已复制："+lastLat+","+lastLon);
+}
+// 复制2：参数格式
+document.getElementById('copyParam').onclick = async ()=>{
+    if(!lastLat) return alert("暂无坐标");
+    await navigator.clipboard.writeText(`lat=${lastLat} lon=${lastLon}`);
+    vibrate();
+    alert("已复制");
+}
+// 复制3：度分秒
+document.getElementById('copyDms').onclick = async ()=>{
+    if(!lastLat) return alert("暂无坐标");
+    const latDms = toDms(Number(lastLat));
+    const lonDms = toDms(Number(lastLon));
+    const txt = `纬度:${latDms} 经度:${lonDms}`;
+    await navigator.clipboard.writeText(txt);
+    vibrate();
+    alert("已复制度分秒");
+}
+// 停止定位
+document.getElementById('stop').onclick = ()=>{
+    if(watchId !== null){
+        navigator.geolocation.clearWatch(watchId);
+        statusEl.textContent = "⏸️ 已停止定位";
+        watchId = null;
+    }
+}
+</script>
+</body>
+</html>
