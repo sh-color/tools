@@ -128,7 +128,7 @@ button{
 <!--高德JS API 2.0-->
 <script type="text/javascript" src="https://webapi.amap.com/maps?v=2.0&key=ffb86bf68df260cf8a1400fd552edd58"></script>
 <!--天地图 JS API（GCJ02 卫星影像）-->
-<script type="text/javascript" src="https://api.tianditu.gov.cn/api?v=4.0&tk=fcfdf8c4c412da6b8883cb155fd67ea3"></script>
+<script type="text/javascript" src="https://api.tianditu.gov.cn/api?v=4.0&tk=71accc3100c905f2e0d06f3ca77a4faf"></script>
 </head>
 <body>
 <div class="wrap">
@@ -224,12 +224,12 @@ function initMap(){
         });
         map.centerAndZoom(new T.LngLat(121.61, 31.29), 16);
         // 天地图底图：矢量 + 中文标注（HTTPS）
-        const vec = new T.TileLayer('https://t{s}.tianditu.gov.cn/vec_w/wmts?tk=fcfdf8c4c412da6b8883cb155fd67ea3', {minZoom:1, maxZoom:18});
-        const cva = new T.TileLayer('https://t{s}.tianditu.gov.cn/cva_w/wmts?tk=fcfdf8c4c412da6b8883cb155fd67ea3', {minZoom:1, maxZoom:18});
+        const vec = new T.TileLayer('https://t{s}.tianditu.gov.cn/vec_w/wmts?tk=71accc3100c905f2e0d06f3ca77a4faf', {minZoom:1, maxZoom:18});
+        const cva = new T.TileLayer('https://t{s}.tianditu.gov.cn/cva_w/wmts?tk=71accc3100c905f2e0d06f3ca77a4faf', {minZoom:1, maxZoom:18});
         map.addLayer(vec);
         map.addLayer(cva);
         // 卫星影像图层（HTTPS，用于精确定位楼栋）
-        const img = new T.TileLayer('https://t{s}.tianditu.gov.cn/img_w/wmts?tk=fcfdf8c4c412da6b8883cb155fd67ea3', {minZoom:1, maxZoom:18});
+        const img = new T.TileLayer('https://t{s}.tianditu.gov.cn/img_w/wmts?tk=71accc3100c905f2e0d06f3ca77a4faf', {minZoom:1, maxZoom:18});
         map.addLayer(img);
     }
 }
