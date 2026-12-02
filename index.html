@@ -39,8 +39,8 @@
   .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;box-shadow:var(--shadow)}
   .card.full{grid-column:1 / -1}
   .card .label{font-size:12px;color:var(--muted);margin-bottom:4px;display:flex;align-items:center;gap:5px}
-  .card .value{font-size:24px;font-weight:700;letter-spacing:.5px;word-break:break-all;font-variant-numeric:tabular-nums}
-  .card .value.small{font-size:18px}
+  .card .value{font-size:19px;font-weight:700;letter-spacing:.5px;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .card .value.small{font-size:16px;white-space:nowrap}
   .card .sub{font-size:12px;color:var(--muted);margin-top:4px}
   .coord{font-size:13px;color:var(--muted);margin-top:6px;font-family:"SF Mono",Consolas,Menlo,monospace;word-break:break-all}
   .badge{display:inline-block;font-size:11px;padding:2px 8px;border-radius:20px;font-weight:600}
@@ -63,6 +63,7 @@
   .linkline{font-size:12px;color:var(--muted);margin-top:8px;word-break:break-all}
   .map{width:100%;height:220px;border-radius:12px;overflow:hidden;border:1px solid var(--line);background:#e8f0ed;margin-top:6px;position:relative}
   .map iframe{width:100%;height:100%;border:0;display:block}
+  .map .tile{position:absolute;background:#e8f0ed}
   .footer{text-align:center;color:var(--muted);font-size:12px;margin-top:22px}
   .toast{position:fixed;left:50%;bottom:32px;transform:translateX(-50%) translateY(20px);
     background:rgba(20,24,22,.92);color:#fff;padding:10px 18px;border-radius:10px;
@@ -86,12 +87,12 @@
   <div class="grid">
     <div class="card">
       <div class="label">纬度 Latitude</div>
-      <div class="value" id="lat">—</div>
+      <div class="value" id="lat" style="font-size:16px">—</div>
       <div class="coord" id="latDMS"></div>
     </div>
     <div class="card">
       <div class="label">经度 Longitude</div>
-      <div class="value" id="lng">—</div>
+      <div class="value" id="lng" style="font-size:16px">—</div>
       <div class="coord" id="lngDMS"></div>
     </div>
     <div class="card">
@@ -121,7 +122,10 @@
     </div>
     <div class="card full">
       <div class="label">地图预览</div>
-      <div class="map"><iframe id="mapFrame" title="位置地图"></iframe></div>
+      <div class="map" id="mapBox">
+        <iframe id="mapFrame" title="位置地图"></iframe>
+        <div id="mapFallback" style="display:none;position:absolute;inset:0;overflow:hidden"></div>
+      </div>
     </div>
   </div>
 
@@ -136,7 +140,7 @@
   <div class="linkline" id="shareLink"></div>
 
   <div class="footer">
-    纯浏览器本地运行 · 零服务器 · 数据不离开你的设备<br/>
+    纯浏览器本地运行 · COLOR · 数据不离开你的设备<br/>
     海拔为 GPS 椭球近似值,精度有限,用于航线请以专业设备校准
   </div>
 </div>
@@ -250,11 +254,71 @@
   }
 
   function updateMap(p){
-    // 使用 OpenStreetMap 静态嵌入,零 key、零成本
+    var box = $("mapBox");
+    var frame = $("mapFrame");
+    var fallback = $("mapFallback");
+    updateMap._frameOk = false;
+    fallback._rendered = false;
+    // 主方案:OpenStreetMap embed iframe
     var url = "https://www.openstreetmap.org/export/embed.html?bbox="+
       (p.longitude-0.006)+","+(p.latitude-0.004)+","+(p.longitude+0.006)+","+(p.latitude+0.004)+
       "&layer=mapnik&marker="+p.latitude+","+p.longitude;
-    mapFrame.src = url;
+    frame.style.display = "block";
+    fallback.style.display = "none";
+    fallback.innerHTML = "";
+    frame.onload = function(){ updateMap._frameOk = true; };
+    frame.onerror = function(){ renderFallbackTiles(p); };
+    frame.src = url;
+
+    // 兜底:3 秒后若 iframe 尚未确认加载成功,用 OSM 静态图块渲染
+    clearTimeout(updateMap._t);
+    updateMap._t = setTimeout(function(){
+      if(!updateMap._frameOk){
+        renderFallbackTiles(p);
+        frame.style.display = "none";
+        fallback.style.display = "block";
+      }
+    }, 3000);
+  }
+
+  // 用 OSM 静态图块(无需 key)渲染地图 + 中心标记
+  function renderFallbackTiles(p){
+    var fallback = $("mapFallback");
+    if(fallback._rendered) return;
+    fallback._rendered = true;
+    var zoom = 15;
+    var lat = p.latitude, lon = p.longitude;
+    var n = Math.pow(2, zoom);
+    var x = Math.floor((lon + 180) / 360 * n);
+    var yf = (1 - Math.log(Math.tan(lat*Math.PI/180) + 1/Math.cos(lat*Math.PI/180)) / Math.PI) / 2 * n;
+    var y = Math.floor(yf);
+    var W = fallback.clientWidth || 640, H = fallback.clientHeight || 220;
+    var tw = 256, th = 256;
+    var cx = W/2, cy = H/2;
+    var ox = cx - ( (lon+180)/360*n - x )*tw;
+    var oy = cy - ( yf - y )*th;
+    // 覆盖可视范围所需的图块
+    var x0 = Math.floor(-ox/tw), x1 = Math.floor((W-ox)/tw);
+    var y0 = Math.floor(-oy/th), y1 = Math.floor((H-oy)/th);
+    for(var tx=x0; tx<=x1; tx++){
+      for(var ty=y0; ty<=y1; ty++){
+        var gx = x + tx, gy = y + ty;
+        if(gx<0||gx>=n||gy<0||gy>=n) continue;
+        var img = document.createElement("img");
+        img.className = "tile";
+        img.style.left = (ox + tx*tw) + "px";
+        img.style.top = (oy + ty*th) + "px";
+        img.style.width = tw+"px"; img.style.height = th+"px";
+        img.src = "https://tile.openstreetmap.org/"+zoom+"/"+gx+"/"+gy+".png";
+        img.alt = "";
+        fallback.appendChild(img);
+      }
+    }
+    // 中心标记
+    var pin = document.createElement("div");
+    pin.style.cssText = "position:absolute;left:"+(cx-10)+"px;top:"+(cy-20)+"px;font-size:20px;line-height:1;pointer-events:none;text-shadow:0 1px 2px rgba(0,0,0,.4)";
+    pin.textContent = "📍";
+    fallback.appendChild(pin);
   }
 
   function geoOptions(){
