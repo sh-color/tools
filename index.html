@@ -223,13 +223,13 @@ function initMap(){
             projection: 'EPSG:4326'
         });
         map.centerAndZoom(new T.LngLat(121.61, 31.29), 16);
-        // 天地图底图：矢量 + 中文标注
-        const vec = new T.TileLayer('http://t{s}.tianditu.gov.cn/vec_w/wmts?tk=d63817037facfbc7e24d8c0cfd21379a', {minZoom:1, maxZoom:18});
-        const cva = new T.TileLayer('http://t{s}.tianditu.gov.cn/cva_w/wmts?tk=d63817037facfbc7e24d8c0cfd21379a', {minZoom:1, maxZoom:18});
+        // 天地图底图：矢量 + 中文标注（HTTPS）
+        const vec = new T.TileLayer('https://t{s}.tianditu.gov.cn/vec_w/wmts?tk=d63817037facfbc7e24d8c0cfd21379a', {minZoom:1, maxZoom:18});
+        const cva = new T.TileLayer('https://t{s}.tianditu.gov.cn/cva_w/wmts?tk=d63817037facfbc7e24d8c0cfd21379a', {minZoom:1, maxZoom:18});
         map.addLayer(vec);
         map.addLayer(cva);
-        // 卫星影像图层（可叠加，用于精确定位楼栋）
-        const img = new T.TileLayer('http://t{s}.tianditu.gov.cn/img_w/wmts?tk=d63817037facfbc7e24d8c0cfd21379a', {minZoom:1, maxZoom:18});
+        // 卫星影像图层（HTTPS，用于精确定位楼栋）
+        const img = new T.TileLayer('https://t{s}.tianditu.gov.cn/img_w/wmts?tk=d63817037facfbc7e24d8c0cfd21379a', {minZoom:1, maxZoom:18});
         map.addLayer(img);
     }
 }
