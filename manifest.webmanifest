@@ -1,0 +1,18 @@
+{
+  "name": "高精度定位仪",
+  "short_name": "定位仪",
+  "description": "获取经纬度、海拔高度、定位精度、速度方向的零成本定位工具",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f4f6f5",
+  "theme_color": "#0b6b4f",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='42' fill='%230b6b4f'/><path d='M50 20a20 20 0 0 1 20 20c0 14-20 34-20 34S30 54 30 40a20 20 0 0 1 20-20z' fill='white'/><circle cx='50' cy='40' r='7' fill='%230b6b4f'/></svg>",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
