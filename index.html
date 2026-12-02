@@ -39,7 +39,7 @@
   .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;box-shadow:var(--shadow)}
   .card.full{grid-column:1 / -1}
   .card .label{font-size:12px;color:var(--muted);margin-bottom:4px;display:flex;align-items:center;gap:5px}
-  .card .value{font-size:19px;font-weight:700;letter-spacing:.5px;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .card .value{font-size:22px;font-weight:700;letter-spacing:.5px;white-space:nowrap;font-variant-numeric:tabular-nums}
   .card .value.small{font-size:16px;white-space:nowrap}
   .card .sub{font-size:12px;color:var(--muted);margin-top:4px}
   .coord{font-size:13px;color:var(--muted);margin-top:6px;font-family:"SF Mono",Consolas,Menlo,monospace;word-break:break-all}
@@ -61,9 +61,16 @@
   .rowbtns{display:grid;grid-template-columns:1fr 1fr;gap:10px}
   .toolbar{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
   .linkline{font-size:12px;color:var(--muted);margin-top:8px;word-break:break-all}
-  .map{width:100%;height:220px;border-radius:12px;overflow:hidden;border:1px solid var(--line);background:#e8f0ed;margin-top:6px;position:relative}
-  .map iframe{width:100%;height:100%;border:0;display:block}
-  .map .tile{position:absolute;background:#e8f0ed}
+  .maplinks{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+  .maplinks a{display:inline-flex;align-items:center;gap:4px;font-size:13px;font-weight:600;
+    color:var(--accent);background:#eef7f3;border:1px solid #cfe6dc;border-radius:8px;
+    padding:8px 12px;text-decoration:none}
+  .maplinks a:active{background:#dff0ea}
+  .maplinks .hint{width:100%;font-size:12px;color:var(--muted)}
+  .tips{margin-top:12px}
+  .tips-list{margin:4px 0 0;padding-left:18px;font-size:13px;color:var(--text);line-height:1.7}
+  .tips-list li{margin-bottom:4px}
+  .tips-list b{color:var(--accent)}
   .footer{text-align:center;color:var(--muted);font-size:12px;margin-top:22px}
   .toast{position:fixed;left:50%;bottom:32px;transform:translateX(-50%) translateY(20px);
     background:rgba(20,24,22,.92);color:#fff;padding:10px 18px;border-radius:10px;
@@ -87,12 +94,12 @@
   <div class="grid">
     <div class="card">
       <div class="label">纬度 Latitude</div>
-      <div class="value" id="lat" style="font-size:16px">—</div>
+      <div class="value" id="lat">—</div>
       <div class="coord" id="latDMS"></div>
     </div>
     <div class="card">
       <div class="label">经度 Longitude</div>
-      <div class="value" id="lng" style="font-size:16px">—</div>
+      <div class="value" id="lng">—</div>
       <div class="coord" id="lngDMS"></div>
     </div>
     <div class="card">
@@ -121,11 +128,8 @@
       <div class="warnbox" id="warnbox" style="display:none"></div>
     </div>
     <div class="card full">
-      <div class="label">地图预览</div>
-      <div class="map" id="mapBox">
-        <iframe id="mapFrame" title="位置地图"></iframe>
-        <div id="mapFallback" style="display:none;position:absolute;inset:0;overflow:hidden"></div>
-      </div>
+      <div class="label">查看地图</div>
+      <div class="maplinks" id="mapLinks">定位后自动生成地图链接</div>
     </div>
   </div>
 
@@ -138,6 +142,16 @@
     <button class="btn ghost" id="btnExport">⬇️ 导出 CSV</button>
   </div>
   <div class="linkline" id="shareLink"></div>
+
+  <div class="card full tips">
+    <div class="label">💡 定位小技巧</div>
+    <ul class="tips-list">
+      <li><b>到开阔地带</b> —— 远离高楼、树木、室内,GPS 卫星信号更强,精度和高度都更准。</li>
+      <li><b>缓慢转动手机</b> —— 手机天线有方向性,缓慢转动/画「8」字能让天线找到更佳朝向、触发姿态传感器辅助搜星,定位会更准。</li>
+      <li><b>保持手机静止几秒</b> —— 定位稳定后再读数,高度值会比移动中更准确。</li>
+      <li><b>看精度再读数</b> —— 水平精度 ≤10m 为「优」,精度差时红色警示,不建议用于航线。</li>
+    </ul>
+  </div>
 
   <div class="footer">
     纯浏览器本地运行 · COLOR · 数据不离开你的设备<br/>
@@ -155,7 +169,7 @@
       heading=$("heading"),meta=$("meta"),latDMS=$("latDMS"),lngDMS=$("lngDMS"),
       altSub=$("altSub"),accSub=$("accSub"),speedSub=$("speedSub"),headingSub=$("headingSub"),
       warnbox=$("warnbox"),statusText=$("statusText"),statusDot=$("statusDot"),
-      mapFrame=$("mapFrame"),shareLink=$("shareLink"),toast=$("toast");
+      mapLinks=$("mapLinks"),shareLink=$("shareLink"),toast=$("toast");
 
   var watchId = null;
   var latest = null;
@@ -249,76 +263,32 @@
       warnbox.style.display="none";
     }
 
-    // 地图
-    updateMap(p);
+    // 外部地图链接
+    updateMapLinks(p);
   }
 
-  function updateMap(p){
-    var box = $("mapBox");
-    var frame = $("mapFrame");
-    var fallback = $("mapFallback");
-    updateMap._frameOk = false;
-    fallback._rendered = false;
-    // 主方案:OpenStreetMap embed iframe
-    var url = "https://www.openstreetmap.org/export/embed.html?bbox="+
-      (p.longitude-0.006)+","+(p.latitude-0.004)+","+(p.longitude+0.006)+","+(p.latitude+0.004)+
-      "&layer=mapnik&marker="+p.latitude+","+p.longitude;
-    frame.style.display = "block";
-    fallback.style.display = "none";
-    fallback.innerHTML = "";
-    frame.onload = function(){ updateMap._frameOk = true; };
-    frame.onerror = function(){ renderFallbackTiles(p); };
-    frame.src = url;
-
-    // 兜底:3 秒后若 iframe 尚未确认加载成功,用 OSM 静态图块渲染
-    clearTimeout(updateMap._t);
-    updateMap._t = setTimeout(function(){
-      if(!updateMap._frameOk){
-        renderFallbackTiles(p);
-        frame.style.display = "none";
-        fallback.style.display = "block";
-      }
-    }, 3000);
-  }
-
-  // 用 OSM 静态图块(无需 key)渲染地图 + 中心标记
-  function renderFallbackTiles(p){
-    var fallback = $("mapFallback");
-    if(fallback._rendered) return;
-    fallback._rendered = true;
-    var zoom = 15;
-    var lat = p.latitude, lon = p.longitude;
-    var n = Math.pow(2, zoom);
-    var x = Math.floor((lon + 180) / 360 * n);
-    var yf = (1 - Math.log(Math.tan(lat*Math.PI/180) + 1/Math.cos(lat*Math.PI/180)) / Math.PI) / 2 * n;
-    var y = Math.floor(yf);
-    var W = fallback.clientWidth || 640, H = fallback.clientHeight || 220;
-    var tw = 256, th = 256;
-    var cx = W/2, cy = H/2;
-    var ox = cx - ( (lon+180)/360*n - x )*tw;
-    var oy = cy - ( yf - y )*th;
-    // 覆盖可视范围所需的图块
-    var x0 = Math.floor(-ox/tw), x1 = Math.floor((W-ox)/tw);
-    var y0 = Math.floor(-oy/th), y1 = Math.floor((H-oy)/th);
-    for(var tx=x0; tx<=x1; tx++){
-      for(var ty=y0; ty<=y1; ty++){
-        var gx = x + tx, gy = y + ty;
-        if(gx<0||gx>=n||gy<0||gy>=n) continue;
-        var img = document.createElement("img");
-        img.className = "tile";
-        img.style.left = (ox + tx*tw) + "px";
-        img.style.top = (oy + ty*th) + "px";
-        img.style.width = tw+"px"; img.style.height = th+"px";
-        img.src = "https://tile.openstreetmap.org/"+zoom+"/"+gx+"/"+gy+".png";
-        img.alt = "";
-        fallback.appendChild(img);
-      }
-    }
-    // 中心标记
-    var pin = document.createElement("div");
-    pin.style.cssText = "position:absolute;left:"+(cx-10)+"px;top:"+(cy-20)+"px;font-size:20px;line-height:1;pointer-events:none;text-shadow:0 1px 2px rgba(0,0,0,.4)";
-    pin.textContent = "📍";
-    fallback.appendChild(pin);
+  // 生成外部地图链接(零 key、零合规风险,调用手机地图 App 打开)
+  function updateMapLinks(p){
+    var lat = p.latitude, lng = p.longitude;
+    var links = [
+      { name:"高德地图", url:"https://uri.amap.com/marker?position="+lng+","+lat+"&name=我的位置&src=weixin&coordinate=gaode&callnative=1" },
+      { name:"百度地图", url:"https://api.map.baidu.com/marker?location="+lat+","+lng+"&title=我的位置&content=我的位置&output=html" },
+      { name:"腾讯地图", url:"https://apis.map.qq.com/uri/v1/marker?marker=coord:"+lat+","+lng+";title:我的位置&referer=locator" },
+      { name:"Google 地图", url:"https://maps.google.com/?q="+lat+","+lng }
+    ];
+    mapLinks.innerHTML = "";
+    links.forEach(function(l){
+      var a = document.createElement("a");
+      a.href = l.url;
+      a.target = "_blank";
+      a.rel = "noopener";
+      a.textContent = "🗺 "+l.name;
+      mapLinks.appendChild(a);
+    });
+    var hint = document.createElement("div");
+    hint.className = "hint";
+    hint.textContent = "点击任意地图,调用手机地图 App 查看当前位置(高德/百度/腾讯坐标已自动纠偏)。";
+    mapLinks.appendChild(hint);
   }
 
   function geoOptions(){
