@@ -109,16 +109,28 @@ button{
             <div class="val" id="lon">--</div>
         </div>
         <div class="row">
+            <div class="label">海拔 (WGS84椭球高)</div>
+            <div class="val" id="alt">--</div>
+        </div>
+        <div class="row">
             <div class="label">水平精度</div>
             <div class="val" id="acc">--</div>
         </div>
         <div class="row">
-            <div class="label">海拔</div>
-            <div class="val" id="alt">--</div>
+            <div class="label">垂直精度</div>
+            <div class="val" id="vacc">--</div>
         </div>
         <div class="row">
             <div class="label">方向｜速度</div>
             <div class="val" id="hdg">--</div>
+        </div>
+        <div class="row">
+            <div class="label">观测次数</div>
+            <div class="val" id="count">--</div>
+        </div>
+        <div class="row">
+            <div class="label">卫星锁定状态</div>
+            <div class="val" id="lock">--</div>
         </div>
     </div>
     <div class="btn-group">
@@ -127,10 +139,9 @@ button{
         <button class="btn-warning" id="copyDms">复制度分秒</button>
         <button class="btn-red" id="stop">停止定位</button>
     </div>
-    <div class="tip">
-        ✅ 安卓手机自动启用北斗+GPS混合定位；<br>
-        ✅ 开阔室外精度更高；GitHub Pages HTTPS，定位稳定；<br>
-        ✅ iPhone Safari：分享 → 添加到主屏幕，像APP打开
+    <div class="tip" id="tip">
+        正在初始化定位…请到开阔室外等待卫星收敛。<br>
+        坐标输出为 WGS84（复制即可用于航线规划器）；地图展示已自动转 GCJ02 高德坐标。
     </div>
 </div>
 
@@ -139,14 +150,22 @@ let latEl = document.getElementById('lat');
 let lonEl = document.getElementById('lon');
 let accEl = document.getElementById('acc');
 let altEl = document.getElementById('alt');
+let vaccEl = document.getElementById('vacc');
 let hdgEl = document.getElementById('hdg');
+let countEl = document.getElementById('count');
+let lockEl = document.getElementById('lock');
 let statusEl = document.getElementById('status');
+let tipEl = document.getElementById('tip');
 
 let lastLat = '';
 let lastLon = '';
 let watchId = null;
 let map = null;
 let marker = null;
+
+// 最优定位缓存（只保留 accuracy 更好的一次）
+let best = null;      // {lat, lon, acc, alt, vacc, heading, speed}
+let sampleCount = 0;  // 观测次数
 
 // 初始化高德地图
 function initMap(){
@@ -186,20 +205,55 @@ function toDms(deg){
 // 定位成功
 function showPos(pos){
     const p = pos.coords;
-    lastLat = p.latitude.toFixed(7);
-    lastLon = p.longitude.toFixed(7);
+    sampleCount++;
+
+    const acc = (p.accuracy != null) ? p.accuracy : Infinity;
+
+    // 只保留精度更好的一次（持续收敛到最优）
+    if(!best || acc < best.acc){
+        best = {
+            lat: p.latitude,
+            lon: p.longitude,
+            acc: acc,
+            alt: (p.altitude != null) ? p.altitude : null,
+            vacc: (p.altitudeAccuracy != null) ? p.altitudeAccuracy : null,
+            heading: (p.heading != null) ? p.heading : null,
+            speed: (p.speed != null) ? p.speed : null
+        };
+    }
+
+    lastLat = best.lat.toFixed(7);
+    lastLon = best.lon.toFixed(7);
 
     latEl.textContent = lastLat;
     lonEl.textContent = lastLon;
-    accEl.textContent = p.accuracy ? p.accuracy.toFixed(1)+" m" : "无";
-    altEl.textContent = p.altitude ? p.altitude.toFixed(2)+" m" : "无";
-    const heading = p.heading !== null ? p.heading.toFixed(1)+"°" : "无方向";
-    const speed = p.speed !== null ? (p.speed*3.6).toFixed(2)+" km/h" : "静止";
+    accEl.textContent = isFinite(best.acc) ? best.acc.toFixed(1)+" m" : "无";
+    altEl.textContent = best.alt != null ? best.alt.toFixed(2)+" m" : "无";
+    vaccEl.textContent = best.vacc != null ? best.vacc.toFixed(1)+" m" : "无";
+    const heading = best.heading != null ? best.heading.toFixed(1)+"°" : "无方向";
+    const speed = best.speed != null ? (best.speed*3.6).toFixed(2)+" km/h" : "静止";
     hdgEl.textContent = `${heading} | ${speed}`;
-    statusEl.textContent = "✅ 定位正常（底层自动北斗/GPS）";
+    countEl.textContent = sampleCount;
 
-    // 转换到高德GCJ02，更新地图标记
-    const gcj = wgs84ToGcj02(Number(lastLat),Number(lastLon));
+    // 卫星锁定状态提示
+    if(isFinite(best.acc)){
+        if(best.acc <= 10){
+            lockEl.textContent = "🟢 已锁定（≤10m）";
+            statusEl.textContent = "✅ 定位稳定，可复制坐标";
+        }else if(best.acc <= 30){
+            lockEl.textContent = "🟡 收敛中（≤30m）";
+            statusEl.textContent = "🟡 精度一般，建议开阔处等待";
+        }else{
+            lockEl.textContent = "🔴 精度差（>30m）";
+            statusEl.textContent = "🔴 信号弱，请到开阔室外";
+        }
+    }else{
+        lockEl.textContent = "⚪ 无精度数据";
+        statusEl.textContent = "⚪ 定位中…";
+    }
+
+    // 转换到高德GCJ02，更新地图标记（仅用于展示）
+    const gcj = wgs84ToGcj02(best.lat, best.lon);
     const point = new AMap.LngLat(gcj.lon, gcj.lat);
     if(!marker){
         marker = new AMap.Marker({position:point});
@@ -225,9 +279,9 @@ function startWatch(){
         return;
     }
     watchId = navigator.geolocation.watchPosition(showPos, onErr, {
-        enableHighAccuracy:true,
-        maximumAge:0,
-        timeout:10000
+        enableHighAccuracy:true,   // 强制 GPS/北斗，而非 WiFi/基站
+        maximumAge:0,              // 不用缓存，强制重新定位
+        timeout:30000              // 放宽超时，给卫星冷启动留时间
     });
 }
 startWatch();
@@ -266,6 +320,7 @@ document.getElementById('stop').onclick = ()=>{
     if(watchId !== null){
         navigator.geolocation.clearWatch(watchId);
         statusEl.textContent = "⏸️ 已停止定位";
+        lockEl.textContent = "已停止";
         watchId = null;
     }
 }
